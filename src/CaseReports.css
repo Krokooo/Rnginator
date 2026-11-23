@@ -1,0 +1,27 @@
+.case-reports {
+  margin: 0 24px 32px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  text-align: left;
+}
+.case-reports p { line-height: 1.65; }
+.case-reports h3 { margin-top: 32px; }
+.report-controls { display: flex; flex-wrap: wrap; gap: 24px; margin: 24px 0; }
+.report-controls label { display: flex; flex-direction: column; gap: 8px; }
+.report-controls select { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: #1d2029; color: #f2f4fa; font: inherit; max-width: 100%; }
+.report-controls select:focus-visible, .report-export:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.report-chart { margin: 24px 0; padding: 20px; background: #111a24; color: #e5eef6; border: 1px solid var(--border); border-radius: 12px; }
+.report-chart figcaption { font-weight: bold; }
+.report-bar-row { display: grid; grid-template-columns: 140px minmax(100px, 1fr) 95px; align-items: center; gap: 16px; margin: 18px 0; }
+.report-bar-row > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.report-diverging-track, .report-positive-track { position: relative; height: 22px; background: #283343; }
+.report-diverging-track::after { content: ''; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #e5eef6; }
+.report-diverging-track > span, .report-positive-track > span { position: absolute; height: 100%; }
+.report-bar-positive, .report-positive-track > span { background: #69d2bd; }
+.report-bar-negative { background: #d2a4ff; }
+.report-table-wrap { overflow-x: auto; }
+.case-reports table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.case-reports caption { text-align: left; padding: 12px 0; }
+.case-reports th, .case-reports td { padding: 12px; border-bottom: 1px solid var(--border); text-align: left; }
+.report-export { display: inline-block; margin-top: 12px; padding: 10px 16px; border: 1px solid var(--accent); border-radius: 8px; color: var(--text-h); background: var(--accent-bg); }

@@ -1,0 +1,27 @@
+.cases { margin: 0 24px 32px; padding: 24px; border: 1px solid var(--border); border-radius: 16px; text-align: left; }
+.cases h2 { margin-top: 0; }
+.cases-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.cases button:disabled { opacity: .45; cursor: not-allowed; }
+.cases button:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+.cases-result { margin: 24px 0; padding: 24px; border-radius: 16px; background: var(--accent-bg); text-align: center; }
+.collectible { --rarity-color: #cbd5e1; display: flex; flex-direction: column; justify-content: center; width: 220px; min-height: 280px; box-sizing: border-box; padding: 20px; margin: auto; border: 3px solid var(--rarity-color); border-radius: 16px; background: #16171d; color: #f3f4f6; }
+.collectible--very-rare { --rarity-color: #67e8f9; }
+.collectible--rare { --rarity-color: #93c5fd; }
+.collectible--epic { --rarity-color: #d8b4fe; }
+.collectible--legendary { --rarity-color: #fde68a; }
+.collectible .playing-card { width: 140px; margin: 0 auto 16px; }
+.case-joker { display: flex; flex-direction: column; justify-content: space-between; padding: 12px; }
+.case-joker svg { width: 90px; height: 90px; }
+.case-joker-label { font-size: 16px; letter-spacing: 2px; font-weight: bold; }
+.collectible h3 { color: #f3f4f6; font-size: 20px; }
+.collectible p { margin: 0; color: var(--rarity-color); }
+.cases-odds { width: 100%; border-collapse: collapse; }
+.cases-odds caption { text-align: left; font-weight: 700; padding-bottom: 12px; color: var(--text-h); }
+.cases-odds th, .cases-odds td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border); }
+.cases-history { margin-top: 24px; }
+.cases-history ol { list-style: none; padding: 0; }
+.cases-history li + li { margin-top: 8px; }
+
+.cases-export { display: inline-block; padding: 10px 16px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-bg); color: var(--text-h); text-decoration: none; }
+.cases-export:hover { text-decoration: underline; }
+.cases-export:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
