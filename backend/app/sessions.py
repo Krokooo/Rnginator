@@ -23,7 +23,7 @@ class SessionStore:
     storage_kind = 'memory'
 
     def results(self, token):
-        # In-memory store remains a test double; production uses SQLite.
+        # In-memory store remains a test double; persistent storage uses SQLite or PostgreSQL.
         if self.get(token) is None: raise KeyError('Brak sesji')
         return []
 

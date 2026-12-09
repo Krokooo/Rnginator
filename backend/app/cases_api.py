@@ -57,7 +57,7 @@ def get_library(request:Request): return operation(request,'library')
 @router.post('/library/import',response_model=LibraryView)
 def import_library(body:ImportRequest,request:Request,response:Response):
     token,view=operation(request,'bootstrap_library',body.collection,body.runs)
-    response.set_cookie(PROFILE_COOKIE,token,max_age=31536000,httponly=True,samesite='lax',secure=False,path='/api')
+    response.set_cookie(PROFILE_COOKIE,token,max_age=31536000,httponly=True,samesite='lax',secure=request.app.state.secure_cookies,path='/api')
     return view
 
 @router.delete('/library/collection')

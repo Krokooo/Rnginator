@@ -1,8 +1,8 @@
-# Backend — etap 6: kolekcja i eksperymenty w bazie
+# Backend - SQLite lokalnie i PostgreSQL na Vercelu
 
 FastAPI udostępnia status, anonimowe sesje i pełną logikę blackjacka (w tym
 Double Down i Split). Losowanie skrzynek i duże symulacje obsługuje Python. Poker i equity są obsługiwane w Pythonie. Kolekcja i eksperymenty skrzynek są zapisane w bazie, a przeglądarka wyświetla raporty i zachowuje kopię danych.
-SQLite zapisuje oba stany gier i 100 ostatnich zakończonych rozdań sesji. Restart serwera nie usuwa zapisu. Sesja nadal wygasa po godzinie od utworzenia, bez przedłużania.
+Wybrana baza (SQLite lokalnie lub PostgreSQL przez DATABASE_URL) zapisuje oba stany gier i 100 ostatnich zakończonych rozdań sesji. Restart serwera nie usuwa zapisu. Sesja nadal wygasa po godzinie od utworzenia, bez przedłużania.
 
 ## Uruchomienie lokalne (PowerShell)
 
@@ -28,7 +28,7 @@ Specyfikacja: `http://127.0.0.1:8000/openapi.json`.
 
 | Metoda | Ścieżka | Wynik |
 | --- | --- | --- |
-| GET | `/api/v1/health` | Stan API, logika na serwerze, magazyn sesji SQLite |
+| GET | `/api/v1/health` | Stan API, logika na serwerze, rodzaj magazynu sesji |
 | POST | `/api/v1/sessions` | Nowa sesja (201) lub ta sama aktywna (200), cookie HttpOnly |
 | GET | `/api/v1/sessions/current` | Dane bieżącej sesji albo 401 |
 | DELETE | `/api/v1/sessions/current` | Usunięcie własnej sesji i cookie, 204 |
@@ -46,7 +46,7 @@ Frontend nie przesyła salda, kart ani wyników; serwer oblicza je samodzielnie.
   również reset. `sessionId` wiąże żądanie z konkretną sesją.
 - 401 oznacza brak/wygasłą sesję; 409 — starą wersję, inną sesję albo niedozwoloną
   akcję; 422 — nieprawidłowe dane (także dodatkowe pola).
-- Weryfikacja wersji, zapis stanu i wyniku odbywają się w jednej transakcji SQLite. Dwa równoległe
+- Weryfikacja wersji, zapis stanu i wyniku odbywają się w jednej transakcji bazy danych. Dwa równoległe
   żądania tej samej wersji nie wykonają akcji dwukrotnie.
 - `dealerHand` zawiera `null` zamiast zakrytej karty, a `dealerScore` jest wtedy
   `null`. Pozostała talia nie jest wysyłana — jedynie `remainingCount`.
@@ -176,3 +176,25 @@ osobowych w pytaniach. Testy API używają atrap dostawcy i nie zużywają limit
 
 Dokumentacja: https://aistudio.google.com/api-reference/generate-content
 Cennik i darmowy poziom: https://aistudio.google.com/docs/pricing
+
+## PostgreSQL i Vercel
+
+Instrukcja wdrożenia: [../docs/VERCEL.md](../docs/VERCEL.md).
+
+- `DATABASE_URL` wybiera `PostgresSessionStore`; brak tej zmiennej na Vercelu zgłasza błąd konfiguracji zamiast zapisu do nietrwałego pliku.
+- `sql_sessions.py` zawiera wspólne operacje. SQLite zachowuje dotychczasową migrację i istniejące lokalne dane.
+- PostgreSQL tworzy schemat z `app/postgres_schema.sql` przy pierwszej operacji. Połączenie musi mieć prawo tworzenia tabel w dedykowanej bazie/schemacie.
+- Format JSON wewnętrznych stanów i daty UTC ISO 8601 są wspólne dla obu baz. Rangi i ukryte karty nadal pozostają na serwerze.
+- Transakcyjna blokada doradcza PostgreSQL serializuje krótkie operacje magazynu pomiędzy procesami. To proste rozwiązanie dla demonstracji o małym ruchu; przed dużą skalą należy zastąpić je blokadami rekordów i osobną procedurą migracji.
+- Połączenie jest otwierane i zamykane w każdej transakcji. Adres z poolerem Neon ogranicza liczbę połączeń po stronie serwera. Prepared statements są wyłączone. Wyliczanie symulacji i zapytania do Gemini nie utrzymują transakcji bazy.
+- Cookie sesji i profilu mają `Secure` na Vercelu. Dozwolone źródła to dokładne domeny z VERCEL_URL, VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL i opcjonalnego ALLOWED_ORIGINS, bez wildcardów.
+- Swagger UI jest dostępny przez `/api/docs`, schemat przez `/api/openapi.json`, ReDoc przez `/api/redoc`. Lokalne `/docs` przekierowuje do nowej ścieżki.
+- `/api/v1/health` pokazuje wybraną konfigurację magazynu, ale nie testuje połączenia z bazą. Kliknięcie „Sprawdź połączenie” w aplikacji dodatkowo tworzy lub odczytuje sesję w bazie.
+- Klucz Gemini jest odczytywany tylko w backendzie. Blokada asystenta jest lokalna dla procesu, nie jest rozproszonym limitem zapytań całego wdrożenia. Dla publicznej, szeroko dostępnej usługi należy osobno zaplanować kontrolę kosztów i limitowanie żądań.
+
+Test rzeczywistego PostgreSQL (wyłącznie baza testowa):
+
+```powershell
+$env:TEST_POSTGRES_URL='postgresql://uzytkownik:haslo@localhost:5432/testowa_baza'
+backend/.venv/Scripts/python.exe -m pytest backend/tests -q
+```

@@ -65,7 +65,7 @@ class CaseLibraryMixin:
 
     def library_view(self,con,profile):
         rows=con.execute('SELECT payload FROM case_experiments WHERE profile_id=? ORDER BY sequence DESC LIMIT 100',(profile['id'],)).fetchall()
-        return {'collection':json.loads(profile['collection']),'runs':[json.loads(row[0]) for row in rows]}
+        return {'collection':json.loads(profile['collection']),'runs':[json.loads(row['payload']) for row in rows]}
 
     def library(self,token):
         with self.transaction() as (con,_): return self.library_view(con,self.library_profile(con,token))
@@ -75,7 +75,7 @@ class CaseLibraryMixin:
             try: profile=self.library_profile(con,token)
             except KeyError:
                 validate_collection(collection);validate_runs(runs)
-                if con.execute('SELECT COUNT(*) FROM case_profiles').fetchone()[0]>=10000: raise OverflowError('Limit profili skrzynek.')
+                if con.execute('SELECT COUNT(*) AS count FROM case_profiles').fetchone()['count']>=10000: raise OverflowError('Limit profili skrzynek.')
                 token=token_urlsafe(32);uid=str(uuid4())
                 con.execute('INSERT INTO case_profiles VALUES (?,?,?,?,?)',(self.digest(token),uid,json.dumps(collection),0,now.isoformat()))
                 for run in reversed(runs):

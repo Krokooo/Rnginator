@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from starlette.responses import JSONResponse
 
 from .sessions import SessionStore
-from .sqlite_sessions import SqliteSessionStore
+from .sql_sessions import SqlSessionStore, StorageUnavailable
+from .deployment import create_store, allowed_origins, secure_cookies
 import sqlite3
 from .blackjack_api import router as blackjack_router
 from .cases_api import router as cases_router
@@ -16,10 +17,7 @@ from .poker_api import router as poker_router
 from .ai_api import router as ai_router
 
 COOKIE_NAME = 'simulator_session'
-ALLOWED_ORIGINS = [
-    'http://localhost:5173', 'http://127.0.0.1:5173',
-    'http://localhost:8000', 'http://127.0.0.1:8000',
-]
+
 
 
 class HealthResponse(BaseModel):
@@ -29,7 +27,7 @@ class HealthResponse(BaseModel):
     blackjack: Literal['backend'] = 'backend'
     poker: Literal['backend'] = 'backend'
     cases: Literal['backend'] = 'backend'
-    session_storage: Literal['memory', 'sqlite']
+    session_storage: Literal['memory', 'sqlite', 'postgres']
 
 
 class ResultResponse(BaseModel):
@@ -48,17 +46,29 @@ class SessionResponse(BaseModel):
     expires_at: datetime
 
 
-def create_app(store: SessionStore | SqliteSessionStore | None = None) -> FastAPI:
-    app = FastAPI(title='Symulator gier — API', version='0.6.0',
-                  description='Etap 6: sesje, wyniki, kolekcja skrzynek i eksperymenty w SQLite. Jednorazowy import zapisu przeglądarki.')
-    app.state.sessions = store if store is not None else SqliteSessionStore()
-    app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS,
+def create_app(store: SessionStore | SqlSessionStore | None = None) -> FastAPI:
+    app = FastAPI(title='Symulator gier — API', version='0.7.0', docs_url='/api/docs', redoc_url='/api/redoc', openapi_url='/api/openapi.json',
+                  description='Sesje, wyniki, kolekcja i eksperymenty. SQLite lokalnie, PostgreSQL na hostingu.')
+    app.state.sessions = store if store is not None else create_store()
+    origins = allowed_origins()
+    app.state.secure_cookies = secure_cookies()
+    app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_credentials=True, allow_methods=['GET', 'POST', 'DELETE'],
                        allow_headers=['Content-Type'])
 
+    @app.exception_handler(StorageUnavailable)
     @app.exception_handler(sqlite3.Error)
     async def database_error(request: Request, error: sqlite3.Error):
         return JSONResponse(status_code=503, headers={'Cache-Control':'no-store'}, content={'detail':'Baza danych jest niedostępna. Odczytaj stan przed ponowieniem akcji.'})
+
+    @app.get('/openapi.json', include_in_schema=False)
+    def legacy_schema():
+        return app.openapi()
+
+    @app.get('/docs', include_in_schema=False)
+    def legacy_docs():
+        from starlette.responses import RedirectResponse
+        return RedirectResponse('/api/docs')
 
     @app.get('/api/v1/results', response_model=list[ResultResponse], tags=['Wyniki'])
     def results(request: Request):
@@ -68,7 +78,7 @@ def create_app(store: SessionStore | SqliteSessionStore | None = None) -> FastAP
     @app.middleware('http')
     async def local_origin_guard(request: Request, call_next):
         origin = request.headers.get('origin')
-        if request.method in {'POST', 'DELETE'} and origin is not None and origin not in ALLOWED_ORIGINS:
+        if request.method in {'POST', 'DELETE'} and origin is not None and origin not in origins:
             return JSONResponse(status_code=403, content={'detail': 'Niedozwolone źródło żądania'})
         response = await call_next(request)
         if request.url.path.startswith('/api/'):
@@ -87,8 +97,8 @@ def create_app(store: SessionStore | SqliteSessionStore | None = None) -> FastAP
         except OverflowError:
             raise HTTPException(status_code=503, detail='Limit aktywnych sesji. Spróbuj później.') from None
         response.status_code = 201 if created else 200
-        # Lokalny HTTP; przed publikacją należy włączyć HTTPS i secure=True.
-        response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', secure=False,
+        # HTTPS cookies on Vercel; local HTTP remains usable.
+        response.set_cookie(COOKIE_NAME, token, httponly=True, samesite='lax', secure=app.state.secure_cookies,
                             path='/api', expires=session.expires_at)
         return SessionResponse(id=session.id, created_at=session.created_at, expires_at=session.expires_at)
 
@@ -103,7 +113,7 @@ def create_app(store: SessionStore | SqliteSessionStore | None = None) -> FastAP
     def delete_session(request: Request):
         app.state.sessions.delete(request.cookies.get(COOKIE_NAME))
         response = Response(status_code=204)
-        response.delete_cookie(COOKIE_NAME, path='/api', httponly=True, samesite='lax')
+        response.delete_cookie(COOKIE_NAME, path='/api', httponly=True, samesite='lax', secure=app.state.secure_cookies)
         return response
 
     app.include_router(blackjack_router)
