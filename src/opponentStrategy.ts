@@ -49,9 +49,8 @@ export function chooseOpponentAction(input: OpponentDecisionInput): OpponentActi
   let wantsToCall: boolean
   if (communityCards.length === 0) {
     const hasPair = opponentHand[0].rank === opponentHand[1].rank
-    const hasHighCard = opponentHand.some(card => card.rank === 'A' || card.rank === 'K')
     wantsToBet = hasPair
-    wantsToCall = hasPair || hasHighCard
+    wantsToCall = true // Każda ręka dochodzi do flopa, jeśli stać ją na Call.
   } else {
     const strength = postflopStrength(visibleCards)
     wantsToBet = strength >= 2 // Dwie pary lub lepiej.

@@ -1,15 +1,21 @@
-import { useState } from 'react'
-import { caseTiers, totalCaseWeight, openCases, caseBatchSizes, getCardProbability, addRarityCounts, getRarityComparison, caseCards, addToCollection, getCollectionProgress } from './cases'
+import { openCaseSessionOnServer } from './casesApi'
+import { useEffect, useRef, useState } from 'react'
+import { caseTiers, totalCaseWeight, caseBatchSizes, getCardProbability, getRarityComparison, caseCards, getCollectionProgress } from './cases'
 import PlayingCard from './PlayingCard'
 import CaseSimulationPanel from './CaseSimulationPanel'
 import { createCaseStatisticsCsv } from './caseExport'
-import { createCaseSession, loadCaseSession, saveCaseSession } from './caseStorage'
+import { loadCaseSession, saveCaseSession } from './caseStorage'
+import { resetCaseCollection } from './caseLibraryApi'
+import type { SimulationHistory } from './simulationHistory'
 import type { CaseSession } from './caseStorage'
 import './CasesGame.css'
 
-function CasesGame() {
-  const [session, setSession] = useState<CaseSession>(loadCaseSession)
+function CasesGame({ initialSession, initialHistory }: { initialSession?: CaseSession; initialHistory?: SimulationHistory } = {}) {
+  const [session, setSession] = useState<CaseSession>(() => initialSession ?? loadCaseSession())
   const [storageFailed, setStorageFailed] = useState(false)
+  const [network, setNetwork] = useState({ busy: false, error: '' })
+  const requestRef = useRef<AbortController | null>(null)
+  useEffect(() => () => { requestRef.current?.abort(); requestRef.current = null }, [])
   const latest = session.history[0]
   const progress = getCollectionProgress(session.collection)
   const comparison = getRarityComparison(session.counts)
@@ -19,45 +25,50 @@ function CasesGame() {
     setStorageFailed(!saveCaseSession(next))
   }
 
-  function handleOpen(count: number) {
-    // Losowanie i zapis tylko w obsłudze kliknięcia, poza renderowaniem i updaterem.
-    const cards = openCases(count)
-    const lastBatch = cards.map((card, index) => ({ number: session.opened + index + 1, card }))
-    commitSession({
-      opened: session.opened + count,
-      counts: addRarityCounts(session.counts, cards),
-      collection: addToCollection(session.collection, cards),
-      lastBatch,
-      history: [...lastBatch.toReversed(), ...session.history].slice(0, 20),
-    })
+  async function handleOpen(count: number) {
+    if (requestRef.current) return
+    const controller = new AbortController()
+    requestRef.current = controller
+    setNetwork({ busy: true, error: '' })
+    try {
+      const next = await openCaseSessionOnServer(count, controller.signal)
+      if (requestRef.current !== controller) return
+      commitSession(next)
+      setNetwork({ busy: false, error: '' })
+    } catch (error) {
+      if (requestRef.current === controller) setNetwork({ busy: false, error: error instanceof Error ? error.message : 'Brak połączenia z backendem.' })
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null
+    }
+  }
+
+  async function reset() {
+    if (requestRef.current) return
+    const controller = new AbortController()
+    requestRef.current = controller
+    setNetwork({ busy: true, error: '' })
+    try {
+      const next = await resetCaseCollection()
+      if (requestRef.current === controller) { commitSession(next); setNetwork({ busy: false, error: '' }) }
+    } catch (error) {
+      if (requestRef.current === controller) setNetwork({ busy: false, error: error instanceof Error ? error.message : 'Błąd zapisu.' })
+    } finally { if (requestRef.current === controller) requestRef.current = null }
   }
 
   return (
     <section className="cases" aria-labelledby="cases-title">
-      <h2 id="cases-title">Skrzynka kart — 54 karty</h2>
+      <header className="cases-heading"><span className="eyebrow">ODKRYWAJ I KOLEKCJONUJ</span><h2 id="cases-title">Skrzynka kart — 54 karty</h2></header>
       <p>Losuj karty z czterech kolorów standardowej talii oraz dwa jokery. Każde otwarcie jest niezależne, a duplikaty są możliwe.</p>
-      <p>Symulacja bez opłat i przedmiotów o wartości wymiennej. Sesja jest zapisywana lokalnie w tej przeglądarce i pozostaje po odświeżeniu oraz zmianie widoku.</p>
-      <p>Zapis dotyczy tego adresu aplikacji i profilu przeglądarki. Nie synchronizuje się między urządzeniami. W kilku kartach przeglądarki zachowany zostanie ostatni zapis.</p>
-      {storageFailed && <p role="alert">Nie udało się zapisać lub usunąć sesji w przeglądarce. Bieżące wyniki działają w pamięci, ale po odświeżeniu mogą wrócić wcześniejsze dane. Sprawdź dostęp do pamięci przeglądarki.</p>}
-      <div className="cases-actions">
-        <button type="button" onClick={() => handleOpen(1)}>Otwórz skrzynkę</button>
-        {caseBatchSizes.map(count => <button type="button" key={count} onClick={() => handleOpen(count)}>{`Otwórz ${count} skrzynek`}</button>)}
-        <button type="button" disabled={session.opened === 0 && !storageFailed} onClick={() => commitSession(createCaseSession())}>Resetuj losowania</button>
-        <span>Otwarte skrzynki: <strong>{session.opened}</strong></span>
+      {storageFailed && <p role="alert">Nie udało się zapisać lub usunąć sesji w przeglądarce. Zapis na serwerze pozostaje dostępny; lokalna kopia nie została zaktualizowana.</p>}
+      {network.busy && <p role="status">Trwa otwieranie skrzynek…</p>}
+      {network.error && <p role="alert">{network.error} Operacja mogła zostać zapisana. Kliknij „Odśwież dane z bazy” przed kolejną akcją.</p>}
+      <div className="cases-overview">
+        <div><span>Otwarte skrzynki</span><strong>{session.opened.toLocaleString('pl-PL')}</strong></div>
+        <div><span>Różne karty</span><strong>{progress.unique}<small> / {caseCards.length}</small></strong></div>
+        <div><span>Brakujące karty</span><strong>{progress.missing}</strong></div>
+        <div><span>Duplikaty</span><strong>{progress.duplicates.toLocaleString('pl-PL')}</strong></div>
       </div>
-      {session.lastBatch.length > 1 && <section className="cases-history" aria-labelledby="cases-batch-title">
-        <h3 id="cases-batch-title">Ostatnia seria: {session.lastBatch.length} skrzynek</h3>
-        <p role="status">Otwarto {session.lastBatch.length} skrzynek. Poniżej podsumowanie wszystkich wyników serii; duża karta pokazuje ostatnie losowanie.</p>
-        <table className="cases-odds">
-          <caption>Rzadkości w ostatniej serii</caption>
-          <thead><tr><th scope="col">Rzadkość</th><th scope="col">Liczba trafień</th></tr></thead>
-          <tbody>{caseTiers.map(tier => <tr key={tier.rarity}><th scope="row">{tier.label}</th><td>{session.lastBatch.filter(item => item.card.rarity === tier.rarity).length}</td></tr>)}</tbody>
-        </table>
-        <details>
-          <summary>Wszystkie karty z ostatniej serii ({session.lastBatch.length})</summary>
-          <ol>{session.lastBatch.map(({ number, card }) => <li key={number}>#{number} — {card.name} ({card.rarityLabel})</li>)}</ol>
-        </details>
-      </section>}
+      <div className="cases-opening">
       <div className="cases-result" role="status" aria-live="polite" aria-atomic="true">
         {latest ? <>
           <p>Losowanie nr {latest.number}</p>
@@ -77,39 +88,57 @@ function CasesGame() {
             <p>{latest.card.rarityLabel}</p>
           </div>
           <p>Szansa tej karty w każdym otwarciu: {(getCardProbability(latest.card) * 100).toLocaleString('pl-PL')}%.</p>
-        </> : <p>Otwórz skrzynkę, aby odkryć pierwszą kartę.</p>}
+        </> : <div className="cases-empty"><span aria-hidden="true">♣</span><h3>Twoja następna karta?</h3><p>Otwórz skrzynkę, aby odkryć pierwszą kartę.</p><small>52 karty standardowe + 2 jokery</small></div>}
       </div>
-      <p>Najpierw losujemy poziom rzadkości, potem jedną z jego kart z równą szansą. Karty nie są usuwane po losowaniu.</p>
-      <table className="cases-odds">
-        <caption>Zawartość skrzynki i szanse losowania</caption>
-        <thead><tr><th scope="col">Rzadkość</th><th scope="col">Karty</th><th scope="col">Liczba kart</th><th scope="col">Szansa poziomu</th><th scope="col">Szansa jednej karty</th></tr></thead>
-        <tbody>{caseTiers.map(tier => <tr key={tier.rarity}>
-          <th scope="row">{tier.label}</th><td>{tier.description}</td><td>{tier.cards.length}</td>
-          <td>{(tier.weight / totalCaseWeight * 100).toLocaleString('pl-PL')}%</td>
-          <td>{(tier.weight / totalCaseWeight / tier.cards.length * 100).toLocaleString('pl-PL', { maximumFractionDigits: 4 })}%</td>
-        </tr>)}</tbody>
-      </table>
+        <section className="cases-open-controls" aria-labelledby="cases-open-title">
+          <span className="eyebrow">JEDNA KARTA. NOWA SZANSA.</span>
+          <h3 id="cases-open-title">Otwórz swoją kolejną skrzynkę</h3>
+          <p>Wybierz pojedyncze losowanie lub serię. Wszystkie wylosowane karty trafią do Twojej kolekcji.</p>
+      <div className="cases-actions">
+        <button type="button" disabled={network.busy || !!network.error} onClick={() => handleOpen(1)}>Otwórz skrzynkę</button>
+        {caseBatchSizes.map(count => <button type="button" key={count} disabled={network.busy || !!network.error} onClick={() => handleOpen(count)}>{`Otwórz ${count} skrzynek`}</button>)}
+      </div>
+          <div className="cases-rarity-strip" aria-label="Szanse poziomów rzadkości">
+            {caseTiers.map(tier => <div key={tier.rarity} className={`rarity-${tier.rarity}`}><span>{tier.label}</span><strong>{(tier.weight / totalCaseWeight * 100).toLocaleString('pl-PL')}%</strong></div>)}
+          </div>
+          <p className="cases-hint">Każde otwarcie jest niezależne. Seria nie zwiększa szansy pojedynczej karty.</p>
+        </section>
+      </div>
+      {session.lastBatch.length > 1 && <section className="cases-history" aria-labelledby="cases-batch-title">
+        <h3 id="cases-batch-title">Ostatnia seria: {session.lastBatch.length} skrzynek</h3>
+        <p role="status">Otwarto {session.lastBatch.length} skrzynek. Poniżej podsumowanie wszystkich wyników serii; duża karta pokazuje ostatnie losowanie.</p>
+        <table className="cases-odds">
+          <caption>Rzadkości w ostatniej serii</caption>
+          <thead><tr><th scope="col">Rzadkość</th><th scope="col">Liczba trafień</th></tr></thead>
+          <tbody>{caseTiers.map(tier => <tr key={tier.rarity}><th scope="row">{tier.label}</th><td>{session.lastBatch.filter(item => item.card.rarity === tier.rarity).length}</td></tr>)}</tbody>
+        </table>
+        <details>
+          <summary>Wszystkie karty z ostatniej serii ({session.lastBatch.length})</summary>
+          <ol>{session.lastBatch.map(({ number, card }) => <li key={number}>#{number} — {card.name} ({card.rarityLabel})</li>)}</ol>
+        </details>
+      </section>}
       <section className="cases-history" aria-labelledby="cases-collection-title">
-        <h3 id="cases-collection-title">Twoja kolekcja</h3>
+        <div className="cases-section-heading"><h3 id="cases-collection-title">Twoja kolekcja</h3>        <button type="button" disabled={network.busy || !!network.error || (session.opened === 0 && !storageFailed)} onClick={() => reset()}>Resetuj losowania</button>
+</div>
         <p role="status">Zebrane różne karty: {progress.unique}/{caseCards.length}. Brakuje: {progress.missing}.</p>
         <progress value={progress.unique} max={caseCards.length} aria-label="Postęp zbierania talii" />
         <p>Łącznie egzemplarzy: {progress.total}. Duplikaty ponad pierwszy egzemplarz: {progress.duplicates}.</p>
-        <p>Kolekcja obejmuje całą sesję. Reset losowań usuwa również kolekcję i lokalny zapis.</p>
+        <p>Kolekcja obejmuje całą sesję. Reset losowań usuwa kolekcję z bazy i lokalną kopię, pozostawiając eksperymenty.</p>
         {progress.unique === caseCards.length && <p>Masz komplet 54 kart!</p>}
-        {caseTiers.map(tier => <details key={tier.rarity}>
+        {caseTiers.map(tier => <details className={`cases-tier rarity-${tier.rarity}`} key={tier.rarity}>
           <summary>{tier.label}: {tier.cards.filter(card => (session.collection[card.id] ?? 0) > 0).length}/{tier.cards.length} kart</summary>
-          <table className="cases-odds">
-            <caption>Kolekcja {tier.label}</caption>
-            <thead><tr><th scope="col">Karta</th><th scope="col">Egzemplarze</th><th scope="col">Stan</th></tr></thead>
-            <tbody>{tier.cards.map(card => {
+          <ul className="collection-grid" aria-label={`Kolekcja ${tier.label}`}>
+            {tier.cards.map(card => {
               const count = session.collection[card.id] ?? 0
-              return <tr key={card.id}>
-                <th scope="row">{card.name}</th><td>{count}</td><td>{count > 0 ? 'Zdobyta' : 'Brak w kolekcji'}</td>
-              </tr>
-            })}</tbody>
-          </table>
+              return <li key={card.id} className={`collection-card${count === 0 ? ' collection-card--missing' : ''}`}>
+                {card.face.kind === 'standard' ? <PlayingCard {...card.face.card} /> : <div className={`collection-joker${card.face.color === 'red' ? ' collection-joker--red' : ''}`} aria-hidden="true"><span>JOKER</span><b>✦</b></div>}
+                <strong>{card.name}</strong><span>{count > 0 ? `Egzemplarze: ${count}` : 'Brak w kolekcji'}</span>
+              </li>
+            })}
+          </ul>
         </details>)}
       </section>
+      <details className="cases-analysis"><summary>Statystyki otwarć i porównanie z teorią</summary>
       <section className="cases-history" aria-labelledby="cases-stats-title">
         <h3 id="cases-stats-title">Wyniki sesji a teoria</h3>
         {session.opened > 0 && <p>
@@ -135,13 +164,29 @@ function CasesGame() {
         <p>Oczekiwana liczba = liczba otwarć × szansa poziomu. To średnia z wielu takich sesji, a nie gwarantowany wynik. Różnica jest podana w punktach procentowych.</p>
         <p>Większa liczba prób sprzyja zbliżaniu się odsetków do teorii, ale kolejne serie mogą chwilowo zwiększyć różnicę. Brak jokera nie zwiększa szansy w następnym otwarciu.</p>
       </section>
-      <CaseSimulationPanel />
+      </details>
+      <details className="cases-analysis"><summary>Duże symulacje i historia eksperymentów</summary><CaseSimulationPanel initialHistory={initialHistory} /></details>
       <section className="cases-history" aria-labelledby="cases-history-title">
         <h3 id="cases-history-title">Historia — ostatnie 20 otwarć</h3>
         {session.history.length === 0 ? <p>Brak wyników.</p> : <ol>
           {session.history.map(({ number, card }) => <li key={number}>#{number} — {card.name} ({card.rarityLabel})</li>)}
         </ol>}
       </section>
+      <details className="cases-analysis"><summary>Zawartość skrzynki i zasady losowania</summary>
+      <p>Najpierw losujemy poziom rzadkości, potem jedną z jego kart z równą szansą. Karty nie są usuwane po losowaniu.</p>
+      <table className="cases-odds">
+        <caption>Zawartość skrzynki i szanse losowania</caption>
+        <thead><tr><th scope="col">Rzadkość</th><th scope="col">Karty</th><th scope="col">Liczba kart</th><th scope="col">Szansa poziomu</th><th scope="col">Szansa jednej karty</th></tr></thead>
+        <tbody>{caseTiers.map(tier => <tr key={tier.rarity}>
+          <th scope="row">{tier.label}</th><td>{tier.description}</td><td>{tier.cards.length}</td>
+          <td>{(tier.weight / totalCaseWeight * 100).toLocaleString('pl-PL')}%</td>
+          <td>{(tier.weight / totalCaseWeight / tier.cards.length * 100).toLocaleString('pl-PL', { maximumFractionDigits: 4 })}%</td>
+        </tr>)}</tbody>
+      </table>
+      <p>Symulacja bez opłat i przedmiotów o wartości wymiennej. Kolekcja jest zapisywana w bazie i pozostaje po odświeżeniu, zmianie widoku oraz restarcie backendu.</p>
+      <p>Zapis dotyczy tego adresu aplikacji i profilu przeglądarki. Nie synchronizuje się między urządzeniami. Otwarcia w kilku kartach są sumowane na serwerze. Odśwież dane z bazy, aby zobaczyć zmiany z innych kart.</p>
+      <p>Losowanie wykonuje serwer. Kolekcja i historia otwarć są zapisywane na serwerze; przeglądarka przechowuje kopię.</p>
+      </details>
     </section>
   )
 }

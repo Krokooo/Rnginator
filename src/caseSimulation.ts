@@ -3,7 +3,7 @@ import type { RarityCounts } from './cases'
 
 export const simulationSizes = [1000, 10000, 100000] as const
 export interface CaseSimulationResult { trials: number; counts: RarityCounts }
-export interface TimedSimulationResult extends CaseSimulationResult { durationMs: number }
+export interface TimedSimulationResult extends CaseSimulationResult { durationMs: number; id?: string; finishedAt?: string; model?: 'weighted-cards-v1' | 'weighted-cards-python-v1' }
 
 // Mierzymy tylko obliczenia; start Workera i renderowanie nie wchodzą do wyniku.
 export function simulateCasesTimed(trials: number, random = Math.random, now = () => performance.now()): TimedSimulationResult {

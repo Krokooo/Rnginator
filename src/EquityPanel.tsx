@@ -81,7 +81,7 @@ function EquityPanel({ playerHand, communityCards, potOdds }: EquityPanelProps) 
         {calculation.status === 'loading' ? 'Obliczanie…' : 'Oblicz equity'}
       </button>
       <div role="status" aria-live="polite">
-        {calculation.status === 'loading' && <p>Trwa 2000 symulacji. Możesz nadal korzystać z gry.</p>}
+        {calculation.status === 'loading' && <p>Serwer wykonuje 2000 symulacji. Możesz nadal korzystać z gry.</p>}
         {calculation.status === 'error' && <p>{calculation.message}</p>}
         {calculation.status === 'success' && (
           <>
@@ -121,7 +121,7 @@ function EquityPanel({ playerHand, communityCards, potOdds }: EquityPanelProps) 
       </div>
       <p className="holdem-caption">
         Przybliżenie przeciwko jednej losowej ręce. Nie uwzględnia strategii przeciwnika
-        ani informacji z jego zakładów. Wynik może różnić się między obliczeniami.
+        ani informacji z jego zakładów. Wynik może różnić się między obliczeniami. Serwer wykorzystuje wyłącznie Twoje karty i odkryte karty wspólne. Zmiana kart lub opuszczenie widoku odrzuca oczekiwany wynik; serwer może dokończyć przyjęte obliczenia.
         Porównanie z pot odds pomija przyszłe zakłady i nie jest zaleceniem zagrania.
       </p>
     </section>

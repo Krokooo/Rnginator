@@ -28,8 +28,8 @@ describe('strategia przeciwnika', () => {
     { hand: '7s 7h', free: 'bet', facing: 'call' },
     { hand: 'As 3h', free: 'check', facing: 'call' },
     { hand: 'Ks 8h', free: 'check', facing: 'call' },
-    { hand: 'Qs Jh', free: 'check', facing: 'fold' },
-    { hand: '7s 2h', free: 'check', facing: 'fold' },
+    { hand: 'Qs Jh', free: 'check', facing: 'call' },
+    { hand: '7s 2h', free: 'check', facing: 'call' },
   ])('preflop: $hand', ({ hand, free, facing }) => {
     expect(chooseOpponentAction(situation(hand))).toBe(free)
     expect(chooseOpponentAction(situation(hand, '', 20))).toBe(facing)

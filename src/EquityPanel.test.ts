@@ -147,22 +147,26 @@ describe('panel equity i cykl życia Workera', () => {
     expect(button().props.disabled).toBe(false)
   })
 
-  test('Worker odsyła rzeczywisty wynik i błąd walidacji', async () => {
+  test('Worker przekazuje wynik oraz błąd API', async () => {
+    const api = await import('./pokerApi')
+    const estimate = vi.spyOn(api, 'estimateEquityOnServer').mockResolvedValueOnce({ ...result, trials: 2, wins: 2 }).mockRejectedValueOnce(new Error('Błędne dane'))
     const scope = {
       onmessage: null as null | ((event: MessageEvent) => void),
       postMessage: vi.fn(),
     }
     vi.stubGlobal('self', scope)
     await import('./pokerEquity.worker')
-    scope.onmessage?.({
+    await scope.onmessage?.({
       data: { playerHand: props.playerHand, communityCards: [...props.communityCards, { rank: '2', suit: 'clubs' }, { rank: '3', suit: 'diamonds' }], trials: 2 },
     } as MessageEvent)
     expect(scope.postMessage).toHaveBeenLastCalledWith({
       ok: true,
       result: { ...result, trials: 2, wins: 2 },
     })
-    scope.onmessage?.({ data: { playerHand: [], communityCards: [], trials: 2 } } as MessageEvent)
+    await scope.onmessage?.({ data: { playerHand: [], communityCards: [], trials: 2 } } as MessageEvent)
     expect(scope.postMessage).toHaveBeenLastCalledWith({ ok: false, error: expect.any(String) })
+    expect(estimate).toHaveBeenCalledTimes(2)
+    estimate.mockRestore()
   })
 })
 
