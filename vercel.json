@@ -13,12 +13,31 @@
       "framework": "fastapi",
       "entrypoint": "app.main:app",
       "functions": {
-        "app/main.py": { "maxDuration": 60 }
+        "app/main.py": {
+          "maxDuration": 60
+        }
       }
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": { "service": "backend" } },
-    { "source": "/:path*", "destination": { "service": "app" } }
+    {
+      "source": "/api/:path*",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/",
+      "destination": {
+        "service": "app",
+        "path": "/index.html"
+      }
+    },
+    {
+      "source": "/:path*",
+      "destination": {
+        "service": "app"
+      }
+    }
   ]
 }
