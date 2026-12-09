@@ -1,4 +1,4 @@
-import { estimateEquity } from './pokerEquity'
+import { estimateEquityOnServer } from './pokerApi'
 import type { EquityInput, EquityEstimate } from './pokerEquity'
 
 export type EquityWorkerReply =
@@ -11,9 +11,9 @@ const workerScope = self as unknown as {
   postMessage: (reply: EquityWorkerReply) => void
 }
 
-workerScope.onmessage = (event) => {
+workerScope.onmessage = async (event) => {
   try {
-    workerScope.postMessage({ ok: true, result: estimateEquity(event.data) })
+    workerScope.postMessage({ ok: true, result: await estimateEquityOnServer(event.data) })
   } catch (error) {
     workerScope.postMessage({
       ok: false,

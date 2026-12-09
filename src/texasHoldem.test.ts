@@ -218,13 +218,14 @@ describe('historia rozdania', () => {
   test('pas przeciwnika zachowuje wpis o zakładzie gracza i historia resetuje się z nowym rozdaniem', () => {
     const game: PokerDeal = {
       ...newGame(),
+      communityCards: [{ rank: '5', suit: 'hearts' }, { rank: '8', suit: 'spades' }, { rank: 'J', suit: 'clubs' }],
       opponentHand: [{ rank: '7', suit: 'spades' }, { rank: '2', suit: 'hearts' }],
     }
     const ended = requireGame(bet(game))
     expect(ended.history.slice(-3)).toEqual([
-      'Preflop: Ty: Bet 20. Pula: 40.',
-      'Preflop: Przeciwnik: Fold.',
-      'Preflop: Pula 40 żetonów trafia do Ciebie.',
+      'Flop: Ty: Bet 20. Pula: 40.',
+      'Flop: Przeciwnik: Fold.',
+      'Flop: Pula 40 żetonów trafia do Ciebie.',
     ])
     expect(bet(ended)).toBe(ended)
     const next = requireGame(startNewDeal(ended, deck))
@@ -321,7 +322,7 @@ describe('statystyki i zamknięcie sesji', () => {
     expect(requireGame(startNewDeal(resetSession(ended), deck)).stats).toEqual(first.stats)
   })
   test('liczy zwycięstwo po pasie przeciwnika', () => {
-    const game = { ...newGame(), opponentHand: [{ rank: '2', suit: 'clubs' }, { rank: '7', suit: 'diamonds' }] } as PokerDeal
+    const game = { ...newGame(), communityCards: [{ rank: '5', suit: 'hearts' }, { rank: '8', suit: 'spades' }, { rank: 'J', suit: 'clubs' }], opponentHand: [{ rank: '2', suit: 'clubs' }, { rank: '7', suit: 'diamonds' }] } as PokerDeal
     const ended = requireGame(bet(game))
     expect(ended.opponentFolded).toBe(true)
     expect(ended.stats).toEqual({ wins: 1, losses: 0, draws: 0, balance: 10 })

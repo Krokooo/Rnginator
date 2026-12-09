@@ -270,3 +270,32 @@
   .holdem-hand { flex-wrap: wrap; }
   .holdem-result { padding: 10px; }
 }
+
+/* Poker workspace: own cards first, compact table and separated actions. */
+.holdem>.holdem-header { justify-content: flex-end; gap: 12px; text-align: left; margin-bottom: 16px; }
+.holdem-table-label { margin-right: auto; }.holdem-table-label h2 { font-size: 19px; margin-top: 5px; }
+.holdem .holdem-start { background: var(--accent); color: #102d26; border-color: var(--accent); font-weight: 650; }
+.holdem>.holdem-status { display: inline-block; font-size: 12px; margin-bottom: 14px; padding: 6px 14px; }
+.holdem .holdem-reconnect { display: block; margin: 0 0 12px auto; font-size: 11px; padding: 5px 10px; background: transparent; border-color: var(--border); }
+.holdem>.holdem-intro { font-size: 12px; margin-bottom: 14px; color: var(--text); }
+.holdem-chips { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0 0 20px; border: 1px solid var(--border); border-radius: 14px; background: #142124; text-align: left; overflow: hidden; }
+.holdem-chips>span { padding: 16px 22px; font-size: 12px; border-right: 1px solid var(--border); }.holdem-chips>span:last-child { border-right: 0; }.holdem-chips strong { display: block; font-size: 27px; color: var(--text-h); font-variant-numeric: tabular-nums; margin-top: 4px; }.holdem-chips>span:nth-child(2) { background: #76ddba0b; }.holdem-chips>span:nth-child(2) strong { color: var(--accent); }
+.holdem-table { gap: 18px; padding: 24px; border-radius: 22px; background: radial-gradient(ellipse at top,#205143,#102d28); border-color: #3b6659; }
+.holdem-seats { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }.holdem-seat { padding: 16px; border: 1px solid #ffffff15; border-radius: 14px; background: #0000000c; }.holdem-seat--player { border-color: #76ddba60; background: #76ddba08; }
+.holdem-table h3 { font-size: 15px; margin-bottom: 14px; }.holdem-hand .playing-card { width: 76px; }.holdem-table .holdem-caption { font-size: 12px; margin-top: 10px; }
+.holdem-community { padding: 20px 0 0; border-bottom: 0; }.holdem-board { max-width: 430px; gap: 10px; }.holdem-board>li { font-size: 11px; }.holdem-slot { border-width: 1px; border-color: #6d9a85; font-size: 24px; color: #96b5a5; }
+.holdem-actions { gap: 10px; margin-top: 18px; }.holdem-actions button { padding: 10px 14px; font-size: 12px; border-color: #648d7d; background: #24493e; color: #f0fff7; }.holdem-actions button:hover:not(:disabled) { background: #365e4e; }
+.holdem-betting-actions button:nth-child(2),.holdem-betting-actions button:nth-child(3) { background: #83dfb9; border-color: #83dfb9; color: #102d26; font-weight: 650; }.holdem-betting-actions button:last-child { color: #ffd1ca; border-color: #a56d64; }
+.holdem-stage-actions { padding: 14px 0 18px; margin-top: 14px; border-top: 1px solid #ffffff15; border-bottom: 1px solid #ffffff15; }.holdem-stage-actions button { background: transparent; font-size: 11px; padding: 7px 12px; }
+.holdem-stats { background: #142124; border-color: var(--border); text-align: left; padding: 20px; }.holdem-stats h3 { font-size: 15px; margin-bottom: 16px; }.holdem-stats dt { font-size: 11px; color: var(--text); }.holdem-stats dd { color: var(--text-h); }.holdem-stats p { font-size: 11px; margin-top: 16px; }
+.holdem-rules { padding: 14px 18px; border: 1px solid var(--border); border-radius: 12px; text-align: left; font-size: 12px; }.holdem-rules .holdem-intro { margin: 14px 0 0; }
+.holdem-history { padding-top: 16px; }.holdem-history ol { max-height: 180px; overflow-y: auto; font-size: 12px; }.holdem-result-title { font-size: 19px; }
+@media (max-width: 650px) { .holdem-seats { grid-template-columns: 1fr; }.holdem-chips>span { padding: 12px; }.holdem-chips strong { font-size: 21px; } }
+
+.holdem-hand .playing-card__corner { font-size: 15px; top: 5px; left: 5px; gap: 2px; }
+.holdem-hand .playing-card__corner--bottom { top: auto; left: auto; bottom: 5px; right: 5px; }
+.holdem-hand .playing-card__symbol { font-size: 30px; }
+
+.holdem-board .playing-card__corner { font-size: 15px; top: 5px; left: 5px; gap: 2px; }
+.holdem-board .playing-card__corner--bottom { top: auto; left: auto; bottom: 5px; right: 5px; }
+.holdem-board .playing-card__symbol { font-size: 30px; }

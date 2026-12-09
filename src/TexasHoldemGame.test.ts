@@ -14,17 +14,43 @@ const harness = vi.hoisted(() => ({
   decisionInput: null as unknown,
 }))
 
-vi.mock('react', async (importOriginal) => {
-  const original = await importOriginal<typeof import('react')>()
-  return {
-    ...original,
-    useState: () => [
-      harness.game,
-      (update: (previous: unknown) => unknown) => {
-        harness.game = update(harness.game)
-      },
-    ],
+vi.mock('react', async importOriginal => ({
+  ...await importOriginal<typeof import('react')>(),
+  useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, vi.fn()],
+  useEffect: () => {},
+  useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),
+}))
+vi.mock('./pokerController', async () => {
+  const rules = await import('./texasHoldem')
+  function allowed(g: import('./texasHoldem').PokerDeal | null) {
+    if (!g) return ['start']
+    if (g.playerFolded || g.opponentFolded || g.opponentCardsRevealed) return [...(Math.min(g.playerChips,g.opponentChips) >= 10 ? ['start'] : []),'reset']
+    const actions = ['fold']
+    if (g.bettingRoundComplete) actions.push(({0:'flop',3:'turn',4:'river',5:'showdown'} as Record<number,string>)[g.communityCards.length])
+    else if (g.amountToCall > 0) {
+      if (g.playerChips >= g.amountToCall) actions.push('call')
+      if (g.playerChips >= 40 && g.opponentChips >= 20) actions.push('raise')
+    } else { actions.push('check'); if (Math.min(g.playerChips,g.opponentChips) >= 20) actions.push('bet') }
+    return actions
   }
+  return { createPokerController: () => ({
+    load: vi.fn(), disconnect: vi.fn(), subscribe: vi.fn(),
+    getSnapshot: () => {
+      const g = harness.game as import('./texasHoldem').PokerDeal | null
+      return { busy: false, error: null, data: { sessionId: 'test', revision: 0, allowedActions: allowed(g),
+        game: g && { ...g, opponentHand: g.opponentCardsRevealed ? g.opponentHand : [null,null], remainingCount: g.remainingDeck.length, burnedCount: g.burnedCards.length },
+        showdown: rules.getShowdown(g), potOdds: rules.getPotOdds(g) } }
+    },
+    act: (action: string) => {
+      const g = harness.game as import('./texasHoldem').PokerDeal | null
+      const apply: Record<string, () => unknown> = {
+        start: () => rules.startNewDeal(g, harness.nextDeck as Card[]), reset: () => rules.resetSession(g),
+        check: () => rules.check(g), bet: () => rules.bet(g), call: () => rules.call(g), raise: () => rules.raise(g), fold: () => rules.fold(g),
+        flop: () => rules.revealFlop(g), turn: () => rules.revealNextCard(g,3), river: () => rules.revealNextCard(g,4), showdown: () => rules.revealOpponent(g),
+      }
+      harness.game = apply[action]()
+    },
+  }) }
 })
 
 vi.mock('./blackjack', async (importOriginal) => {
@@ -637,7 +663,10 @@ describe('rzeczywista strategia w interfejsie', () => {
     prepareDeck('As 7s Ah 2h 3c 4c 6d 9s 5c Jh 8c Qd')
     click('Nowe rozdanie')
     click('Postaw 20 (Bet)')
-    expect(chips()).toMatchObject({ playerChips: 1010, opponentChips: 990, pot: 0, settledPot: 40, opponentFolded: true, opponentCardsRevealed: false })
+    expect(chips()).toMatchObject({ opponentFolded: false, pot: 60 })
+    click('Odkryj flop')
+    click('Postaw 20 (Bet)')
+    expect(chips()).toMatchObject({ playerChips: 1030, opponentChips: 970, pot: 0, settledPot: 80, opponentFolded: true, opponentCardsRevealed: false })
     const ended = harness.game
     for (const action of ['Czekaj (Check)', 'Postaw 20 (Bet)', 'Sprawdź 20 (Call)', 'Podbij do 40 (Raise)', 'Pas (Fold)', 'Odkryj flop', 'Odkryj turn', 'Odkryj river', 'Pokaż karty przeciwnika']) {
       expect(button(action).props.disabled).toBe(true)
@@ -651,7 +680,9 @@ describe('rzeczywista strategia w interfejsie', () => {
     expect(button('Nowe rozdanie').props.disabled).toBe(false)
     expect(button('Resetuj sesję').props.disabled).toBe(false)
     click('Nowe rozdanie')
-    expect(chips()).toMatchObject({ playerChips: 1000, opponentChips: 980, pot: 20, opponentFolded: false })
+    expect(chips()).toMatchObject({ playerChips: 1020, opponentChips: 960, pot: 20, opponentFolded: false })
+    click('Postaw 20 (Bet)')
+    click('Odkryj flop')
     click('Postaw 20 (Bet)')
     click('Resetuj sesję')
     expect(harness.game).toBeNull()

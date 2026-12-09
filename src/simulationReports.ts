@@ -1,5 +1,6 @@
 import { caseTiers } from './cases'
 import type { SimulationRun } from './simulationHistory'
+import { wilsonInterval95 } from './proportionInterval'
 
 export function simulationProfile(run: SimulationRun): string {
   return JSON.stringify([run.model, ...caseTiers.map(({ rarity }) => run.probabilities[rarity])])
@@ -10,6 +11,7 @@ export function getSimulationErrors(run: SimulationRun) {
     const observed = run.counts[rarity] / run.trials
     const probability = run.probabilities[rarity]
     return { rarity, label, count: run.counts[rarity], probability, observed,
+      interval: wilsonInterval95(run.counts[rarity], run.trials),
       differencePoints: (observed - probability) * 100,
       absoluteErrorPoints: Math.abs(observed - probability) * 100 }
   })

@@ -1,14 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import PlayingCard from './PlayingCard'
 import EquityPanel from './EquityPanel'
-import { deck, shuffleDeck } from './blackjack'
+import { createPokerController } from './pokerController'
+import type { PokerAction } from './pokerApi'
 import type { PokerHandCategory } from './poker'
-import {
-  startingChips, entryFee, betAmount, raiseToAmount,
-  startNewDeal, resetSession, revealFlop, revealNextCard,
-  check, bet, call, raise, fold, revealOpponent, getShowdown, getPotOdds,
-} from './texasHoldem'
-import type { PokerDeal } from './texasHoldem'
+const startingChips = 1000, entryFee = 10, betAmount = 20, raiseToAmount = 40
 import './TexasHoldemGame.css'
 
 const handLabels: Record<PokerHandCategory, string> = {
@@ -33,10 +29,14 @@ const communitySlots = [
 ]
 
 function TexasHoldemGame() {
-  const [game, setGame] = useState<PokerDeal | null>(null)
-
-  const showdown = getShowdown(game)
-  const potOdds = getPotOdds(game)
+  const [controller] = useState(createPokerController)
+  const { data: session, busy, error } = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
+  useEffect(() => { void controller.load(); return controller.disconnect }, [controller])
+  const game = session?.game ?? null
+  const showdown = session?.showdown ?? null
+  const potOdds = session?.potOdds ?? null
+  const allowed = (action: PokerAction) => !busy && !error && !!session?.allowedActions.includes(action)
+  const act = (action: PokerAction) => { if (allowed(action)) void controller.act(action) }
   const stats = game?.stats ?? { wins: 0, losses: 0, draws: 0, balance: 0 }
 
   const roundInProgress = game !== null && !game.opponentCardsRevealed && !game.playerFolded && !game.opponentFolded
@@ -44,52 +44,18 @@ function TexasHoldemGame() {
     game.playerChips < entryFee || game.opponentChips < entryFee
   )
 
-  function handleNewDeal() {
-    // Tasujemy raz na kliknięcie, poza funkcją aktualizującą stan.
-    const shuffledDeck = shuffleDeck(deck)
-    setGame((previousGame) => startNewDeal(previousGame, shuffledDeck))
-  }
-
-  function handleResetSession() {
-    setGame(resetSession)
-  }
-
-  function handleRevealFlop() {
-    setGame(revealFlop)
-  }
-
-  function handleRevealNextCard(expectedCardCount: 3 | 4) {
-    setGame((previousGame) => revealNextCard(previousGame, expectedCardCount))
-  }
-
-  function handleCheck() {
-    setGame(check)
-  }
-
-  function handleBet() {
-    setGame(bet)
-  }
-
-  function handleCall() {
-    setGame(call)
-  }
-
-  function handleRaise() {
-    setGame(raise)
-  }
-
-  function handleFold() {
-    setGame(fold)
-  }
-
-  function handleRevealOpponent() {
-    setGame(revealOpponent)
-  }
-
   return (
     <section className="holdem" aria-labelledby="holdem-title">
       <header className="holdem-header">
-        <h2 id="holdem-title">Texas Hold’em</h2>
+        <div className="holdem-table-label"><span className="eyebrow">STÓŁ POKEROWY</span><h2 id="holdem-title">Texas Hold’em</h2></div>
+
+        <button className="holdem-start" type="button" onClick={() => act('start')} disabled={!allowed('start')}>
+          Nowe rozdanie
+        </button>
+        <button type="button" onClick={() => act('reset')} disabled={!allowed('reset')}>
+          Resetuj sesję
+        </button>
+      </header>
         <span className="holdem-status">
           {game === null
             ? 'Oczekiwanie na rozdanie'
@@ -107,17 +73,10 @@ function TexasHoldemGame() {
                     ? 'Rozdanie zakończone'
                     : 'River — pięć kart wspólnych'}
         </span>
-        <button type="button" onClick={handleNewDeal} disabled={roundInProgress || insufficientChips}>
-          Nowe rozdanie
-        </button>
-        <button type="button" onClick={handleResetSession} disabled={game === null || roundInProgress}>
-          Resetuj sesję
-        </button>
-      </header>
-      <p className="holdem-intro">
-        Przeciwnik podejmuje decyzje na podstawie własnych kart, kart wspólnych i dostępnych żetonów. Po Check może czekać lub postawić 20. Na Bet lub Raise odpowiada przez Call albo Fold. Możesz podbić jego zakład do 40. Na każdym etapie dostępny jest jeden zakład i jedno podbicie; obaj gracze muszą mieć żetony na swoje wpłaty.
-        Każdy gracz zaczyna z 1000 żetonów. Wpisowe wynosi po 10 żetonów na rozdanie. Przejście do innego widoku resetuje sesję.
-      </p>
+      <button className="holdem-reconnect" type="button" disabled={busy} onClick={() => void controller.load()}>Odśwież stan / połącz ponownie</button>
+      {busy && <p role="status">Oczekiwanie na serwer…</p>}
+      {error && <p role="alert">{error}</p>}
+
 
       {roundInProgress && (
         <p className="holdem-intro">Dokończ rozdanie lub spasuj, aby rozpocząć kolejne lub zresetować sesję.</p>
@@ -128,23 +87,27 @@ function TexasHoldemGame() {
         </p>
       )}
 
-      <section className="holdem-stats" aria-labelledby="holdem-stats-title">
-        <h3 id="holdem-stats-title">Statystyki sesji</h3>
-        <dl>
-          <div><dt>Zakończone rozdania</dt><dd>{stats.wins + stats.losses + stats.draws}</dd></div>
-          <div><dt>Wygrane</dt><dd>{stats.wins}</dd></div>
-          <div><dt>Remisy</dt><dd>{stats.draws}</dd></div>
-          <div><dt>Przegrane</dt><dd>{stats.losses}</dd></div>
-          <div><dt>Bilans żetonów</dt><dd>{stats.balance.toLocaleString('pl-PL', { signDisplay: 'exceptZero' })}</dd></div>
-        </dl>
-        <p>Wyniki zakończonych rozdań, w tym pasów. Reset sesji lub zmiana widoku zeruje statystyki.</p>
-      </section>
-      <div className="holdem-table">
-        <div className="holdem-header" aria-label="Stan żetonów">
+
+        <div className="holdem-chips" aria-label="Stan żetonów">
           <span>Twoje żetony: <strong>{game?.playerChips ?? startingChips}</strong></span>
           <span>Pula: <strong>{game?.pot ?? 0}</strong></span>
           <span>Żetony przeciwnika: <strong>{game?.opponentChips ?? startingChips}</strong></span>
         </div>
+      <div className="holdem-table">
+
+        <div className="holdem-seats">
+        <section className="holdem-seat holdem-seat--player" aria-labelledby="holdem-player">
+          <h3 id="holdem-player">Twoje karty</h3>
+          {game === null ? (
+            <p className="holdem-caption">Kliknij „Nowe rozdanie”, aby otrzymać karty.</p>
+          ) : (
+            <div className="holdem-hand">
+              {game.playerHand.map((card) => (
+                <PlayingCard key={`${card.suit}-${card.rank}`} rank={card.rank} suit={card.suit} />
+              ))}
+            </div>
+          )}
+        </section>
         <section className="holdem-seat" aria-labelledby="holdem-opponent">
           <h3 id="holdem-opponent">Przeciwnik komputerowy</h3>
           {game === null ? (
@@ -152,11 +115,11 @@ function TexasHoldemGame() {
           ) : (
             <>
               <div className="holdem-hand">
-                {game.opponentHand.map((card) => (
-                  game.opponentCardsRevealed ? (
+                {game.opponentHand.map((card, index) => (
+                  card !== null ? (
                     <PlayingCard key={`${card.suit}-${card.rank}`} rank={card.rank} suit={card.suit} />
                   ) : (
-                    <PlayingCard key={`${card.suit}-${card.rank}`} hidden />
+                    <PlayingCard key={index} hidden />
                   )
                 ))}
               </div>
@@ -164,6 +127,7 @@ function TexasHoldemGame() {
             </>
           )}
         </section>
+        </div>
 
         <section className="holdem-community" aria-labelledby="holdem-community-title">
           <h3 id="holdem-community-title">Karty wspólne</h3>
@@ -183,111 +147,65 @@ function TexasHoldemGame() {
               )
             })}
           </ol>
-          <div className="holdem-actions">
+          <div className="holdem-actions holdem-betting-actions" role="group" aria-label="Decyzje gracza">
             <button
               type="button"
-              onClick={handleCheck}
-              disabled={!roundInProgress || game?.bettingRoundComplete === true || (game?.amountToCall ?? 0) > 0}
+              onClick={() => act('check')}
+              disabled={!allowed('check')}
             >
               Czekaj (Check)
             </button>
             <button
               type="button"
-              onClick={handleBet}
-              disabled={
-                !roundInProgress ||
-                game === null ||
-                game.amountToCall > 0 ||
-                game.bettingRoundComplete ||
-                game.playerChips < betAmount ||
-                game.opponentChips < betAmount
-              }
+              onClick={() => act('bet')}
+              disabled={!allowed('bet')}
             >
               Postaw 20 (Bet)
             </button>
             <button
               type="button"
-              onClick={handleCall}
-              disabled={
-                !roundInProgress ||
-                game === null ||
-                game.bettingRoundComplete ||
-                game.amountToCall <= 0 ||
-                game.playerChips < game.amountToCall
-              }
+              onClick={() => act('call')}
+              disabled={!allowed('call')}
             >
               Sprawdź 20 (Call)
             </button>
             <button
               type="button"
-              onClick={handleRaise}
-              disabled={
-                !roundInProgress ||
-                game === null ||
-                game.bettingRoundComplete ||
-                game.amountToCall !== betAmount ||
-                game.playerChips < raiseToAmount ||
-                game.opponentChips < raiseToAmount - betAmount
-              }
+              onClick={() => act('raise')}
+              disabled={!allowed('raise')}
             >
               Podbij do 40 (Raise)
             </button>
-            <button type="button" onClick={handleFold} disabled={!roundInProgress}>
+            <button type="button" onClick={() => act('fold')} disabled={!allowed('fold')}>
               Pas (Fold)
             </button>
+          </div>
+          <div className="holdem-actions holdem-stage-actions" role="group" aria-label="Odkrywanie kolejnych kart">
             <button
               type="button"
-              onClick={handleRevealFlop}
-              disabled={
-                game === null ||
-                game.playerFolded ||
-                game.opponentFolded ||
-                !game.bettingRoundComplete ||
-                game.communityCards.length !== 0 ||
-                game.remainingDeck.length < 4
-              }
+              onClick={() => act('flop')}
+              disabled={!allowed('flop')}
             >
               Odkryj flop
             </button>
             <button
               type="button"
-              onClick={() => handleRevealNextCard(3)}
-              disabled={
-                game === null ||
-                game.playerFolded ||
-                game.opponentFolded ||
-                !game.bettingRoundComplete ||
-                game.communityCards.length !== 3 ||
-                game.remainingDeck.length < 2
-              }
+              onClick={() => act('turn')}
+              disabled={!allowed('turn')}
             >
               Odkryj turn
             </button>
             <button
               type="button"
-              onClick={() => handleRevealNextCard(4)}
-              disabled={
-                game === null ||
-                game.playerFolded ||
-                game.opponentFolded ||
-                !game.bettingRoundComplete ||
-                game.communityCards.length !== 4 ||
-                game.remainingDeck.length < 2
-              }
+              onClick={() => act('river')}
+              disabled={!allowed('river')}
             >
               Odkryj river
             </button>
             <button
               type="button"
-              onClick={handleRevealOpponent}
-              disabled={
-                game === null ||
-                game.playerFolded ||
-                game.opponentFolded ||
-                !game.bettingRoundComplete ||
-                game.communityCards.length !== 5 ||
-                game.opponentCardsRevealed
-              }
+              onClick={() => act('showdown')}
+              disabled={!allowed('showdown')}
             >
               Pokaż karty przeciwnika
             </button>
@@ -359,18 +277,7 @@ function TexasHoldemGame() {
           </p>
         </section>
 
-        <section className="holdem-seat" aria-labelledby="holdem-player">
-          <h3 id="holdem-player">Twoje karty</h3>
-          {game === null ? (
-            <p className="holdem-caption">Kliknij „Nowe rozdanie”, aby otrzymać karty.</p>
-          ) : (
-            <div className="holdem-hand">
-              {game.playerHand.map((card) => (
-                <PlayingCard key={`${card.suit}-${card.rank}`} rank={card.rank} suit={card.suit} />
-              ))}
-            </div>
-          )}
-        </section>
+
 
         {game?.opponentFolded && (
           <div className="holdem-result holdem-result--win" role="status">
@@ -451,9 +358,26 @@ function TexasHoldemGame() {
         <p className="holdem-caption" role="status">
           {game === null
             ? 'Nie rozpoczęto rozdania.'
-            : `Karty wspólne: ${game.communityCards.length}. Odłożone karty: ${game.burnedCards.length}. Pozostało kart w talii: ${game.remainingDeck.length}.`}
+            : `Karty wspólne: ${game.communityCards.length}. Odłożone karty: ${game.burnedCount}. Pozostało kart w talii: ${game.remainingCount}.`}
         </p>
       </div>
+      <section className="holdem-stats" aria-labelledby="holdem-stats-title">
+        <h3 id="holdem-stats-title">Statystyki sesji</h3>
+        <dl>
+          <div><dt>Zakończone rozdania</dt><dd>{stats.wins + stats.losses + stats.draws}</dd></div>
+          <div><dt>Wygrane</dt><dd>{stats.wins}</dd></div>
+          <div><dt>Remisy</dt><dd>{stats.draws}</dd></div>
+          <div><dt>Przegrane</dt><dd>{stats.losses}</dd></div>
+          <div><dt>Bilans żetonów</dt><dd>{stats.balance.toLocaleString('pl-PL', { signDisplay: 'exceptZero' })}</dd></div>
+        </dl>
+        <p>Wyniki zakończonych rozdań, w tym pasów. Reset sesji pokera lub wygaśnięcie sesji zeruje statystyki. Restart backendu ich nie usuwa.</p>
+      </section>
+      <details className="holdem-rules"><summary>Zasady stołu i zachowanie przeciwnika</summary>
+      <p className="holdem-intro">
+        Przeciwnik podejmuje decyzje na podstawie własnych kart, kart wspólnych i dostępnych żetonów. Przed flopem nie pasuje wobec dostępnego zakładu. Od flopa sprawdza z parą lub lepszym układem, a z samą wysoką kartą pasuje wobec zakładu. Po Check może czekać lub postawić 20. Na Bet lub Raise odpowiada przez Call albo Fold. Możesz podbić jego zakład do 40. Na każdym etapie dostępny jest jeden zakład i jedno podbicie; obaj gracze muszą mieć żetony na swoje wpłaty.
+        Każdy gracz zaczyna z 1000 żetonów. Wpisowe wynosi po 10 żetonów na rozdanie. Rozdanie i żetony są przechowywane na serwerze po zmianie widoku i odświeżeniu strony, także po restarcie backendu, do wygaśnięcia sesji (godzina od utworzenia).
+      </p>
+      </details>
     </section>
   )
 }
